@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 團隊進度看板</title>
+<meta name="claude:search" content="AI 開發團隊的進度看板，直接讀 GitHub 上的 Issue、PR 與 Actions 紀錄，依「待確認、開發、測試、等你核准、已上線」排列任務卡片。上方列出等你處理的事與連結，另有網站狀態、最近部署與事件單。放上 GitHub Pages 後即時更新，類似 Kanban 看板或專案儀表板。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 冷靜的工程看板，一眼看出卡在哪裡、哪裡要你出手
+   IDEA: 產線旁的看板：任務卡由左往右流，紀錄來自 GitHub 而不是 AI 自述
+   PICTURE: 五欄看板本身，上方是「等你處理」清單與營運狀態
+   COLOUR and TYPE: 冰藍底、墨藍字、桃紅只用在需要你的地方；Space Grotesk 數字 + Noto Sans TC
+   LAYOUT: 標題與結論 → 等你處理 → 營運狀態 → 看板 → 設定 */
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#eef8fb);--sub:light-dark(#2b4a57,#b7d3dc);--card:light-dark(#ffffff,#0d3242);--col:light-dark(#cbe7f0,#0a2b39);--line:light-dark(#a9d0dd,#2a5a6c);--hot:light-dark(#d4005a,#ff5c9a);--ok:light-dark(#0b6b4f,#5fe0b3);--warn:light-dark(#8a4f00,#ffc069)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+a{color:inherit;text-underline-offset:3px}
+.band{padding:clamp(20px,3.5vw,48px) max(4vw,16px);max-width:1340px;margin:0 auto}
+h1{font:700 clamp(28px,4vw,42px)/1.1 "Space Grotesk","Noto Sans TC",sans-serif;margin:0 0 8px;text-wrap:balance}
+h2{font:700 20px/1.25 "Space Grotesk","Noto Sans TC",sans-serif;margin:0 0 12px}
+.lead{color:var(--sub);margin:0;max-width:72ch}
+.note{font-size:14px;color:var(--sub);margin-top:6px}
+.note.bad{color:var(--hot)}
+.top{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px;margin-top:18px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.panel.hot{border:2px solid var(--hot)}
+.panel ul{list-style:none;margin:0;padding:0}
+.panel li{padding:8px 0;border-top:1px solid var(--line)}
+.panel li:first-child{border-top:0}
+.why{display:block;font-size:14px;color:var(--sub)}
+.ops{display:grid;gap:8px}
+.op{display:flex;justify-content:space-between;gap:10px;align-items:baseline;border-top:1px solid var(--line);padding-top:8px}
+.op:first-of-type{border-top:0;padding-top:0}
+.op b{font:700 15px "Space Grotesk","Noto Sans TC",sans-serif;white-space:nowrap}
+.good{color:var(--ok)}.bad{color:var(--hot)}.mid{color:var(--warn)}
+.bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:10px;font-size:14px;color:var(--sub)}
+.board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.col{background:var(--col);border-radius:12px;padding:10px;min-height:200px}
+.col h3{margin:0;font:700 15px/1.3 "Noto Sans TC",sans-serif;display:flex;justify-content:space-between}
+.col h3 span{font-family:"Space Grotesk",sans-serif;color:var(--sub)}
+.col small{display:block;color:var(--sub);font-size:13px;margin-bottom:8px}
+.t{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;font-size:14px}
+.t.need{border:2px solid var(--hot)}
+.t .id{font:500 13px "Space Grotesk",sans-serif;color:var(--sub)}
+.t p{margin:2px 0 6px;font-weight:500;line-height:1.4}
+.tags{display:flex;flex-wrap:wrap;gap:4px}
+.tag{font-size:13px;border-radius:999px;padding:1px 8px;background:light-dark(#eef7fa,#123c4e);white-space:nowrap}
+.tag.need{background:var(--hot);color:#fff}
+.t details{margin-top:6px;font-size:13px}
+.t summary{cursor:pointer;color:var(--sub);min-height:24px}
+.t details ul{margin:4px 0 0;padding-inline-start:18px}
+.empty{font-size:13px;color:var(--sub)}
+body.stale .board{opacity:.6}
+body.stale #src{font-weight:700}
+form{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+input{font:16px "Space Grotesk",system-ui,sans-serif;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);flex:1 1 220px}
+button{font:inherit;font-size:16px;min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+button.ghost{background:transparent;color:var(--ink)}
+button:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+code{font-size:14px;overflow-wrap:anywhere}
+.rules{columns:2 280px;font-size:14px;color:var(--sub);margin:10px 0 0;padding-inline-start:18px}
+@media(max-width:1000px){.board{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){.top{grid-template-columns:minmax(0,1fr)}.board{grid-template-columns:minmax(0,1fr)}.col{min-height:0}.col.is-empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.t{animation:in .3s ease both}@keyframes in{from{opacity:0;transform:translateY(4px)}}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:6px">
+  <h1 id="title">AI 團隊進度看板</h1>
+  <p class="lead" id="summary">載入中…</p>
+  <p class="note" id="src" role="status"></p>
+  <div class="top">
+    <section class="panel" id="askPanel" aria-labelledby="h-ask"><h2 id="h-ask">等你處理</h2><ul id="ask"></ul></section>
+    <section class="panel" aria-labelledby="h-ops"><h2 id="h-ops">營運狀態</h2><div class="ops" id="ops"></div></section>
+  </div>
+</header>
+<main>
+  <section class="band" style="padding-top:18px" aria-labelledby="h-board">
+    <h2 id="h-board">任務看板</h2>
+    <div class="bar"><span id="stamp"></span><button class="ghost" id="refresh" type="button">重新整理</button></div>
+    <div class="board" id="board"></div>
+  </section>
+  <section class="band" style="padding-top:0" aria-labelledby="h-set">
+    <details class="panel" id="setup">
+      <summary><strong id="h-set">連到你的 repo 與標籤規則</strong></summary>
+      <p class="lead" style="margin-top:8px">放在 GitHub Pages 上時，看板會自動讀取所在的 repo；在其他地方開啟時，輸入「帳號/repo 名稱」。公開 repo 不需要登入，每小時每個網路位址最多 60 次讀取；看板每 10 分鐘讀 4 次（每小時 24 次），分頁在背景時暫停。也可以在網址後面加 <code>?repo=帳號/repo</code> 指定。</p>
+      <form id="repoForm" style="margin-top:10px"><input id="repo" placeholder="例如 jimmy/todo-app" autocomplete="off" spellcheck="false" aria-label="GitHub repo"><button type="submit">讀取</button><button class="ghost" type="button" id="demo">看範例資料</button></form>
+      <ul class="rules">
+        <li>每個任務是一張貼有 <code>task</code> 標籤的 Issue，內文用「## 驗收條件」列出條件。</li>
+        <li>階段標籤：<code>stage:plan</code>、<code>stage:dev</code>、<code>stage:test</code>、<code>stage:review</code>；Issue 關閉＝完成。</li>
+        <li>需要你決定時加 <code>needs-you</code>；被測試退回時加 <code>retries:1</code> 到 <code>retries:3</code>。</li>
+        <li>分支取名 <code>task/編號</code>，PR 內文寫 <code>Closes #編號</code>，合併後 Issue 會自動關閉。</li>
+        <li>線上異常的 Issue 貼 <code>incident</code>；部署流程檔名為 <code>deploy.yml</code>，健康檢查為 <code>health.yml</code>。</li><li>只採計 repo 擁有者開的 Issue 與 PR，外人開的不會出現在看板上。</li>
+      </ul>
+    </details>
+  </section>
+</main>
+<script>
+{
+const COLS=[["plan","待確認","你確認驗收條件"],["dev","開發","engineer"],["test","測試","tester"],["review","等你核准","你試用並按 Merge"],["done","已上線","最近 8 項"]];
+const KEY="ai-team-repo-v2";
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeUrl=u=>/^https:\/\/(github\.com|[a-z0-9-]+\.github\.io)\//i.test(String(u||""))?esc(u):"#";
+const p2=n=>String(n).padStart(2,"0");
+const fmt=s=>{const d=new Date(s);return isNaN(d)?"—":`${p2(d.getMonth()+1)}/${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`};
+const days=s=>Math.floor((Date.now()-new Date(s))/864e5);
+const ago=s=>{const m=Math.round((Date.now()-new Date(s))/6e4);return m<60?`${Math.max(m,0)} 分鐘前`:m<1440?`${Math.round(m/60)} 小時前`:`${Math.round(m/1440)} 天前`};
+
+/* 範例資料：形狀與 GitHub API 回傳相同，時間以「現在」往回推 */
+function sample(){
+  const t=h=>new Date(Date.now()-h*36e5).toISOString();
+  const U="https://github.com/example/todo-app";
+  const L=(...n)=>n.map(name=>({name}));
+  const iss=(number,title,labels,upd,body,extra={})=>({number,title,labels:L(...labels),state:"open",updated_at:t(upd),html_url:`${U}/issues/${number}`,body,...extra});
+  const ac=(...x)=>"需求說明……\n\n## 驗收條件\n"+x.map(s=>"- "+s).join("\n");
+  return {repo:"example/todo-app",site:"https://example.github.io/todo-app/",
+   issues:[
+    iss(6,"深色模式",["task","stage:plan","needs-you"],3,ac("跟隨系統深淺色","切換後重新整理仍保留")),
+    iss(5,"手機版排版",["task","stage:dev"],52,ac("360px 寬不出現橫向捲軸","按鈕至少 44px 高")),
+    iss(4,"資料存在瀏覽器",["task","stage:test","retries:2"],1,ac("重新整理後資料保留","清空瀏覽器資料後頁面不報錯")),
+    iss(3,"標記完成並顯示完成數",["task","stage:review","needs-you"],2,ac("勾選後劃線","頁首顯示「已完成 N 項」")),
+    iss(2,"新增、刪除待辦事項",["task"],20,ac("可新增","可刪除"),{state:"closed",closed_at:t(20)}),
+    iss(1,"建立專案骨架與首頁版面",["task"],70,ac("首頁可開啟"),{state:"closed",closed_at:t(70)}),
+    iss(9,"網站回應 503",["incident"],5,"每日健康檢查失敗。",{}),
+    {number:8,title:"標記完成並顯示完成數",labels:[],state:"open",updated_at:t(2),html_url:`${U}/pull/8`,body:"Closes #3",user:{login:"example"},pull_request:{merged_at:null}},
+    {number:7,title:"新增、刪除待辦事項",labels:[],state:"closed",updated_at:t(20),html_url:`${U}/pull/7`,body:"Closes #2",user:{login:"example"},pull_request:{merged_at:t(20)}}
+   ],
+   runs:[
+    {name:"CI",path:".github/workflows/ci.yml",event:"pull_request",head_branch:"task/4",status:"in_progress",conclusion:null,created_at:t(.2),html_url:`${U}/actions`},
+    {name:"CI",path:".github/workflows/ci.yml",event:"pull_request",head_branch:"task/3",status:"completed",conclusion:"success",created_at:t(2),html_url:`${U}/actions`},
+    {name:"Deploy",path:".github/workflows/deploy.yml",event:"push",head_branch:"main",status:"completed",conclusion:"success",created_at:t(19.9),html_url:`${U}/actions`},
+    {name:"Health",path:".github/workflows/health.yml",event:"schedule",head_branch:"main",status:"completed",conclusion:"failure",created_at:t(5),html_url:`${U}/actions`}
+   ]};
+}
+
+const has=(i,n)=>(i.labels||[]).some(l=>String(l.name||l).toLowerCase()===n);
+const stageOf=i=>i.state==="closed"?"done":((i.labels||[]).map(l=>String(l.name||l).toLowerCase()).find(n=>/^stage:/.test(n))||"stage:plan").slice(6);
+const retriesOf=i=>Math.max(0,...(i.labels||[]).map(l=>{const m=String(l.name||l).match(/^retries:(\d+)$/i);return m?+m[1]:0}));
+function criteria(body){
+  const s=String(body||"");const m=s.match(/#+\s*驗收條件[^\n]*\n([\s\S]*?)(\n#+\s|$)/);
+  if(!m)return[];return m[1].split("\n").map(x=>x.replace(/^\s*(?:[-*]|\d+\.)\s*(\[[ xX]\]\s*)?/,"").trim()).filter(Boolean).slice(0,6);
+}
+/* 只認 repo 擁有者開的 PR，避免外人從 fork 開 PR 寫「Closes #N」混進看板 */
+function model(raw){
+  const all=Array.isArray(raw.issues)?raw.issues:[];const runs=Array.isArray(raw.runs)?raw.runs:[];
+  const repo=String(raw.repo||"");const owner=repo.split("/")[0].toLowerCase();
+  const mine=x=>!owner||!x.user||String(x.user.login||"").toLowerCase()===owner;
+  const prs=all.filter(i=>i.pull_request&&mine(i)).sort((a,b)=>(a.state==="open"?0:1)-(b.state==="open"?0:1));
+  const tasks=all.filter(i=>!i.pull_request&&mine(i)&&(has(i,"task")||(i.labels||[]).some(l=>/^stage:/i.test(l.name||l))));
+  const incidents=all.filter(i=>!i.pull_request&&has(i,"incident")&&i.state==="open");
+  const deploys=Array.isArray(raw.deploys)?raw.deploys:runs.filter(r=>/deploy/i.test(r.path||""));
+  const health=Array.isArray(raw.health)?raw.health:runs.filter(r=>/health/i.test(r.path||""));
+  const lastDeploy=deploys[0]||null;
+  const lastGood=deploys.find(r=>r.conclusion==="success");
+  const out=tasks.map(i=>{
+    const n=i.number,re=new RegExp(`(close[sd]?|fix(e[sd])?|resolve[sd]?):?\\s+(?:[\\w.-]+\\/[\\w.-]+)?#${n}(?!\\d)`,"i");
+    const pr=prs.find(p=>re.test(p.body||""));
+    const run=runs.find(r=>r.event==="pull_request"&&String(r.head_branch||"")===`task/${n}`&&(!r.head_repository||!repo||String(r.head_repository.full_name).toLowerCase()===repo.toLowerCase()));
+    const ci=run?(run.status!=="completed"?"running":run.conclusion==="success"?"pass":"fail"):"none";
+    const stage=stageOf(i);
+    const deployed=stage==="done"&&lastGood&&new Date(lastGood.created_at)>=new Date(new Date(i.closed_at||0)-12e4);
+    const act=[i.updated_at,run&&run.created_at,pr&&pr.updated_at].filter(Boolean).sort().pop();
+    return {n,title:i.title,url:i.html_url,stage,need:has(i,"needs-you")||stage==="review",retries:retriesOf(i),updated:i.updated_at,act,closed:i.closed_at,ac:criteria(i.body),pr,ci,ciUrl:run&&run.html_url,deployed};
+  });
+  return {tasks:out,incidents,lastDeploy,lastHealth:health[0]||null};
+}
+const why=t=>t.stage==="plan"?"確認任務與驗收條件後，回覆 Leader「OK」":t.stage==="review"?(t.ci==="pass"?"CI 已通過：試用後到 PR 按 Merge":"等 CI 跑完再看 PR"):"Leader 在 Issue 留言等你回覆";
+
+function render(raw,mode,msg){
+  const m=model(raw);const T=m.tasks;
+  const open=T.filter(t=>t.stage!=="done");const need=open.filter(t=>t.need);
+  const stuck=open.filter(t=>days(t.updated)>=2);
+  $("title").textContent=`${raw.repo||"AI 團隊"}：進度看板`;
+  $("summary").textContent=mode==="error"?"目前讀不到 GitHub 資料，看板沒有內容。":T.length?`${open.length} 項進行中、${T.length-open.length} 項已完成；${need.length?need.length+" 項等你處理":"沒有等你處理的事"}${stuck.length?`，${stuck.length} 項超過 2 天沒動靜`:""}${m.incidents.length?`，另有 ${m.incidents.length} 張線上事件單`:""}。`:"還沒有任何貼了 task 標籤的 Issue。";
+  const src=$("src");src.classList.toggle("bad",mode!=="live"&&mode!=="demo");
+  document.body.classList.toggle("stale",mode==="stale"||mode==="error");
+  src.textContent=mode==="live"?`資料直接讀自 GitHub，${fmt(raw.at||new Date())} 更新，每 10 分鐘自動重讀。`
+   :mode==="stale"?`資料停在 ${fmt(raw.at)}（${ago(raw.at)}），目前讀不到：${msg}。下面是上一次成功讀到的資料。`
+   :mode==="error"?`讀不到 ${raw.repo}：${msg}。`
+   :mode==="demo-blocked"?"這個預覽環境不能連線 GitHub，下面是範例資料。放到 GitHub Pages 上就會顯示你的真實進度。"
+   :"目前是範例資料。放到 GitHub Pages 上，或在頁面最下方輸入你的 repo，就會換成真實進度。";
+  const items=[...m.incidents.map(i=>`<li><a href="${safeUrl(i.html_url)}">#${esc(i.number)} ${esc(i.title)}</a><span class="why bad">線上事件：請 Leader 處理，或在 Issue 留言 @claude 調查</span></li>`),
+    ...need.map(t=>`<li><a href="${safeUrl(t.pr&&t.stage==="review"?t.pr.html_url:t.url)}">#${esc(t.n)} ${esc(t.title)}</a><span class="why">${esc(why(t))}</span></li>`)];
+  $("ask").innerHTML=items.join("")||(open.length?'<li class="empty">目前沒有。進行中的任務由 AI 團隊處理，下方「團隊動態」可看它最近有沒有在動。</li>':'<li class="empty">目前沒有進行中的任務。要開始新工作，打開 Claude Code 對 Leader 說「/ship 你的需求」。</li>');
+  $("askPanel").classList.toggle("hot",items.length>0);
+  /* 團隊動態：AI 只在你開著 Claude Code 時工作，用最近一次 Issue、PR、CI 的時間判斷有沒有在動 */
+  const working=open.filter(t=>t.stage==="dev"||t.stage==="test");
+  const latest=working.slice().sort((a,b)=>new Date(b.act)-new Date(a.act))[0];
+  const idleH=latest?(Date.now()-new Date(latest.act))/36e5:0;
+  const team=!working.length?'<b class="mid">沒有開發中的任務</b>':idleH<2?`<b class="good">#${esc(latest.n)} ${esc(latest.stage==="dev"?"開發":"測試")}中 · ${esc(ago(latest.act))}</b>`:`<b class="bad">閒置 ${esc(ago(latest.act).replace("前",""))}：打開 Claude Code 說「/ship 繼續」</b>`;
+  const d=m.lastDeploy,hc=m.lastHealth;
+  const dep=!d?'<b class="mid">沒有紀錄</b>':d.status!=="completed"?'<b class="mid">部署中</b>':d.conclusion==="success"?`<b class="good">成功 · ${esc(ago(d.created_at))}</b>`:`<b class="bad">失敗 · ${esc(ago(d.created_at))}</b>`;
+  const hOld=hc&&(Date.now()-new Date(hc.created_at))/36e5>26;
+  const hel=!hc?'<b class="mid">沒有紀錄：監控還沒設定或已停用</b>':hOld?`<b class="bad">${esc(ago(hc.created_at))}：監控可能已停止</b>`:hc.status!=="completed"?'<b class="mid">檢查中</b>':hc.conclusion==="success"?`<b class="good">正常 · ${esc(ago(hc.created_at))}</b>`:`<b class="bad">異常 · ${esc(ago(hc.created_at))}</b>`;
+  $("ops").innerHTML=`<div class="op"><span>健康檢查${raw.site?` <a href="${safeUrl(raw.site)}">網站</a>`:""}${hc?` <a href="${safeUrl(hc.html_url)}">紀錄</a>`:""}</span>${hel}</div><div class="op"><span>最近一次部署${d?` <a href="${safeUrl(d.html_url)}">紀錄</a>`:""}</span>${dep}</div><div class="op"><span>團隊動態</span>${team}</div><div class="op"><span>未結事件單</span><b class="${m.incidents.length?"bad":"good"}">${m.incidents.length} 張</b></div>`;
+  $("stamp").textContent=`資料時間 ${raw.at?fmt(raw.at):fmt(new Date())}`;
+  const ciTag={pass:'<span class="tag good">CI 通過</span>',fail:'<span class="tag bad">CI 失敗</span>',running:'<span class="tag mid">CI 執行中</span>',none:""};
+  $("board").innerHTML=COLS.map(([k,name,who])=>{
+    let list=T.filter(t=>t.stage===k);
+    if(k==="done")list=list.sort((a,b)=>new Date(b.closed||0)-new Date(a.closed||0)).slice(0,8);
+    return `<div class="col${list.length?"":" is-empty"}"><h3>${name}<span>${list.length}</span></h3><small>${who}</small>${list.map(t=>{
+      const idle=k!=="done"?days(t.updated):0;
+      return `<div class="t${t.need&&k!=="done"?" need":""}"><span class="id"><a href="${safeUrl(t.url)}">#${esc(t.n)}</a>${t.pr?` · <a href="${safeUrl(t.pr.html_url)}">PR</a>`:""}</span><p>${esc(t.title)}</p>
+      <div class="tags">${t.need&&k!=="done"?'<span class="tag need">等你</span>':""}${ciTag[t.ci]||""}${t.retries?`<span class="tag mid">退回 ${esc(t.retries)} 次</span>`:""}${idle>=2?`<span class="tag bad">${esc(idle)} 天沒動靜</span>`:""}${k==="done"?(t.deployed?'<span class="tag good">已部署</span>':'<span class="tag mid">等部署</span>'):""}</div>
+      ${t.ac.length?`<details><summary>驗收條件 ${t.ac.length} 項</summary><ul>${t.ac.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></details>`:k==="plan"?'<details open><summary>驗收條件</summary><span class="bad">尚未寫驗收條件</span></details>':""}</div>`}).join("")||'<p class="empty">（空）</p>'}</div>`;
+  }).join("");
+}
+
+async function gh(path,optional){
+  const r=await fetch(`https://api.github.com${path}`,{headers:{Accept:"application/vnd.github+json"}});
+  if(optional&&r.status===404)return null;
+  if((r.status===403||r.status===429)&&r.headers.get("x-ratelimit-remaining")==="0"){const t=+r.headers.get("x-ratelimit-reset");throw new Error(`GitHub 讀取次數已達每小時上限${t?`，約 ${fmt(new Date(t*1e3)).slice(6)} 恢復`:""}`)}
+  if(r.status===403||r.status===429)throw new Error("GitHub 暫時拒絕讀取，請過幾分鐘再試");
+  if(r.status===404)throw new Error("找不到這個 repo，或它不是公開的");
+  if(!r.ok)throw new Error(`GitHub 回應 ${r.status}`);
+  return r.json();
+}
+let timer=null,repo="",last=null;
+const onPages=()=>/\.github\.io$/i.test(location.hostname);
+async function load(){
+  if(!repo){render(sample(),"demo");return}
+  $("src").textContent="讀取中…";
+  try{
+    const W=f=>gh(`/repos/${repo}/actions/workflows/${f}/runs?per_page=3`,true).then(x=>(x&&x.workflow_runs)||[]);
+    const [issues,runs,deploys,health]=await Promise.all([gh(`/repos/${repo}/issues?state=all&per_page=100&sort=updated`),gh(`/repos/${repo}/actions/runs?event=pull_request&per_page=100`),W("deploy.yml"),W("health.yml")]);
+    const [o,n]=repo.split("/");const site=n.toLowerCase()===`${o.toLowerCase()}.github.io`?`https://${n.toLowerCase()}/`:`https://${o.toLowerCase()}.github.io/${n}/`;
+    last={repo,site,at:new Date().toISOString(),issues:Array.isArray(issues)?issues:[],runs:(runs&&runs.workflow_runs)||[],deploys,health};
+    render(last,"live");
+  }catch(e){
+    const msg=e instanceof TypeError?(onPages()?"網路連線失敗":"這個環境不能連線 GitHub"):e.message;
+    if(last&&last.repo===repo){render(last,"stale",msg);return}
+    if(e instanceof TypeError&&!onPages()){render(sample(),"demo-blocked");return}
+    render({repo,issues:[],runs:[]},"error",msg);
+  }
+}
+function start(r){repo=(r||"").trim().replace(/^https:\/\/github\.com\//,"").replace(/\/$/,"");clearInterval(timer);
+  if(repo&&!/^[\w.-]+\/[\w.-]+$/.test(repo)){repo="";render(sample(),"demo");$("src").textContent="格式要是「帳號/repo 名稱」，例如 jimmy/todo-app。";$("src").classList.add("bad");return}
+  $("repo").value=repo;load();if(repo)timer=setInterval(()=>{if(!document.hidden)load()},6e5)}
+/* 分頁在背景時不讀取，回到前景時若資料超過 10 分鐘就馬上重讀，節省每小時 60 次的額度 */
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&repo&&(!last||Date.now()-new Date(last.at)>6e5))load()});
+$("repoForm").addEventListener("submit",e=>{e.preventDefault();const v=$("repo").value;try{localStorage.setItem(KEY,v)}catch(x){}start(v)});
+$("demo").addEventListener("click",()=>{try{localStorage.removeItem(KEY)}catch(x){}start("")});
+$("refresh").addEventListener("click",()=>load());
+let init=new URLSearchParams(location.search).get("repo")||"";
+const h=location.hostname.match(/^([^.]+)\.github\.io$/i);const seg=location.pathname.split("/").filter(Boolean)[0];
+if(!init&&h)init=seg&&seg!=="dashboard"?`${h[1]}/${seg}`:`${h[1]}/${h[1]}.github.io`;
+if(!init){try{init=localStorage.getItem(KEY)||""}catch(x){}}
+start(init);
+}
+</script>
+</body>
+</html>

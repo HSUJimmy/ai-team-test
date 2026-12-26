@@ -1,0 +1,8 @@
+# 個人設定，不進 repo
+.claude/settings.local.json
+
+# 套件與測試產物
+node_modules/
+test-results/
+playwright-report/
+blob-report/
