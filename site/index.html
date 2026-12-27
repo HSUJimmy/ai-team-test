@@ -7,13 +7,15 @@
 <style>
   :root {
     color-scheme: light dark;
-    --bg: #ffffff; --ink: #1b2328; --sub: #55636b; --line: #7d8b93; --rule: #d5dce0;
-    --accent: #0b5d78; --on-accent: #ffffff;
+    --bg: #eceff1; --card: #ffffff; --ink: #1b2328; --sub: #55636b; --line: #7d8b93; --rule: #d5dce0;
+    --accent: #0b5d78; --on-accent: #ffffff; --soft: #dcebf0;
+    --shadow: 0 1px 2px rgb(27 35 40 / .06), 0 6px 20px rgb(27 35 40 / .07);
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #12191d; --ink: #edf2f4; --sub: #a9b7be; --line: #75858e; --rule: #324047;
-      --accent: #8fd3ea; --on-accent: #0a2530;
+      --bg: #12191d; --card: #1e292f; --ink: #edf2f4; --sub: #a9b7be; --line: #82929b; --rule: #38474f;
+      --accent: #8fd3ea; --on-accent: #0a2530; --soft: #2b414b;
+      --shadow: none;
     }
   }
   * { box-sizing: border-box; }
@@ -21,23 +23,39 @@
   body {
     margin: 0 auto;
     max-width: 40rem;
-    padding: clamp(1.5rem, 8vw, 4rem) 1.25rem;
+    padding: clamp(1.5rem, 8vw, 4rem) 1rem;
     background: var(--bg);
     color: var(--ink);
     font-family: system-ui, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
     line-height: 1.7;
   }
-  h1 { margin: 0 0 1rem; line-height: 1.3; }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 .75rem;
+    margin-bottom: 1rem;
+  }
+  h1 { margin: 0; line-height: 1.3; }
+  #today { color: var(--sub); }
   a { display: inline-block; padding: .625rem 0; color: var(--accent); }
+  .card {
+    margin-bottom: 1rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--rule);
+    border-radius: 1rem;
+    background: var(--card);
+    box-shadow: var(--shadow);
+  }
   label { display: block; margin-bottom: .25rem; }
   .row { display: flex; gap: .5rem; }
-  input, button { min-height: 2.75rem; border-radius: .5rem; font: inherit; }
+  input, button { min-height: max(2.75rem, 44px); border-radius: .5rem; font: inherit; }
   input {
     flex: 1;
     min-width: 0;
     padding: 0 .75rem;
     border: 1px solid var(--line);
-    background: var(--bg);
+    background: var(--card);
     color: var(--ink);
   }
   button {
@@ -48,40 +66,93 @@
     color: var(--on-accent);
     cursor: pointer;
   }
-  li button { border-color: var(--line); background: transparent; color: var(--ink); }
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  ul { margin: 1.5rem 0; padding: 0; list-style: none; }
+  #storage-warning { margin: .75rem 0 0; }
+  ul { margin: 0; padding: 0; list-style: none; }
   li {
     display: flex;
     align-items: center;
     gap: .75rem;
-    padding: .625rem 0;
-    border-bottom: 1px solid var(--rule);
+    padding: .5rem 0;
   }
+  li + li { border-top: 1px solid var(--rule); }
   li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  #empty { margin: 1.5rem 0; color: var(--sub); }
+  li button {
+    display: grid;
+    place-items: center;
+    min-width: max(2.75rem, 44px);
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+    color: var(--sub);
+  }
+  li button:focus-visible { background: var(--accent); color: var(--on-accent); }
+  /* 觸控裝置點過後會殘留 hover 樣式，所以只給有滑鼠的裝置 */
+  @media (hover: hover) {
+    li button:hover { background: var(--accent); color: var(--on-accent); }
+  }
+  #empty { padding: 1rem 0; text-align: center; }
+  #empty svg { color: var(--accent); }
+  #empty .paper { fill: var(--soft); }
+  #empty p { margin: .5rem 0 0; }
+  #empty p + p { margin: 0; color: var(--sub); }
+  @media (prefers-reduced-motion: no-preference) {
+    li.entering { animation: fade-in .2s ease-out; }
+    li.leaving { animation: none; opacity: 0; transition: opacity .2s ease-out; }
+  }
+  @keyframes fade-in { from { opacity: 0; } }
 </style>
 </head>
 <body>
 <main>
-  <h1>待辦清單</h1>
-  <form id="todo-form" autocomplete="off">
-    <label for="todo-input">待辦事項</label>
-    <div class="row">
-      <input id="todo-input" type="text" enterkeyhint="done">
-      <button type="submit">新增</button>
+  <header>
+    <h1>待辦清單</h1>
+    <time id="today"></time>
+  </header>
+  <div class="card">
+    <form id="todo-form" autocomplete="off">
+      <label for="todo-input">待辦事項</label>
+      <div class="row">
+        <input id="todo-input" type="text" enterkeyhint="done">
+        <button type="submit">新增</button>
+      </div>
+    </form>
+    <p id="storage-warning" role="status" hidden>這個瀏覽器目前無法儲存資料，重新整理後，這次的變更可能不會保留。</p>
+  </div>
+  <div class="card">
+    <ul id="todo-list" role="list" aria-label="待辦清單" hidden></ul>
+    <div id="empty">
+      <svg width="120" height="96" viewBox="0 0 120 96" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect class="paper" x="32" y="14" width="56" height="72" rx="8"/>
+        <rect class="paper" x="48" y="7" width="24" height="14" rx="5"/>
+        <path d="m46 54 10 10 19-22"/>
+        <path d="M14 34v10M9 39h10M104 56v10M99 61h10"/>
+      </svg>
+      <p>目前沒有待辦事項</p>
+      <p>想到什麼就寫下來，從一件小事開始吧！</p>
     </div>
-  </form>
-  <p id="storage-warning" role="status" hidden>這個瀏覽器目前無法儲存資料，重新整理後，這次的變更可能不會保留。</p>
-  <ul id="todo-list" role="list" aria-label="待辦清單" hidden></ul>
-  <p id="empty">目前沒有待辦事項</p>
+  </div>
   <p><a href="dashboard/index.html">查看進度看板</a></p>
 </main>
+<template id="todo-template">
+  <li>
+    <span></span>
+    <button type="button">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>
+      </svg>
+    </button>
+  </li>
+</template>
 <script>
 (function () {
   'use strict';
 
   var STORAGE_KEY = 'ai-team-test:todos';
+  var FADE_MS = 220; // 比 CSS 的淡入淡出時間（.2s）略長
+  var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var today = document.getElementById('today');
+  var template = document.getElementById('todo-template');
   var form = document.getElementById('todo-form');
   var input = document.getElementById('todo-input');
   var list = document.getElementById('todo-list');
@@ -89,6 +160,13 @@
   var warning = document.getElementById('storage-warning');
   var storageOk = true;
   var todos = [];
+  var rows = []; // 畫面上的項目，順序與 todos 相同，不含正在淡出的
+
+  function showToday() {
+    var now = new Date();
+    var text = (now.getMonth() + 1) + '月' + now.getDate() + '日 星期' + '日一二三四五六'[now.getDay()];
+    if (today.textContent !== text) today.textContent = text;
+  }
 
   function storageFailed() {
     storageOk = false;
@@ -126,22 +204,65 @@
     }
   }
 
-  function render() {
-    list.textContent = '';
-    todos.forEach(function (todo) {
-      var li = document.createElement('li');
-      var text = document.createElement('span');
-      var button = document.createElement('button');
-      text.textContent = todo.text;
-      button.type = 'button';
-      button.textContent = '刪除';
-      button.setAttribute('aria-label', '刪除：' + todo.text);
-      button.addEventListener('click', function () { remove(todo.id); });
-      li.append(text, button);
-      list.append(li);
+  function createRow(todo) {
+    var li = template.content.querySelector('li').cloneNode(true);
+    var button = li.querySelector('button');
+    var row = { id: todo.id, text: todo.text, li: li, button: button };
+    li.querySelector('span').textContent = todo.text;
+    button.setAttribute('aria-label', '刪除：' + todo.text);
+    button.addEventListener('click', function () {
+      if (rows.includes(row)) remove(todo.id); // 正在淡出的項目不再處理
     });
-    list.hidden = todos.length === 0;
-    empty.hidden = todos.length > 0;
+    return row;
+  }
+
+  function updateEmpty() {
+    var hasItems = list.children.length > 0; // 最後一項淡出完才換成空清單畫面
+    list.hidden = !hasItems;
+    empty.hidden = hasItems;
+  }
+
+  function enter(li) {
+    li.classList.add('entering');
+    setTimeout(function () { li.classList.remove('entering'); }, FADE_MS);
+  }
+
+  // 用計時器移除，不靠動畫事件，動畫被中斷時也不會殘留
+  function leave(li) {
+    if (reducedMotion.matches) {
+      li.remove();
+      return;
+    }
+    li.classList.add('leaving');
+    li.inert = true;
+    setTimeout(function () {
+      li.remove();
+      updateEmpty();
+    }, FADE_MS);
+  }
+
+  // 只增減有變動的項目，其他項目留在原處，才不會重播動畫
+  function render(animate) {
+    var old = rows;
+    rows = todos.map(function (todo) {
+      var index = old.findIndex(function (row) { return row.id === todo.id && row.text === todo.text; });
+      if (index !== -1) return old.splice(index, 1)[0];
+      var row = createRow(todo);
+      if (animate) enter(row.li);
+      return row;
+    });
+    old.forEach(function (row) { leave(row.li); });
+
+    // 由後往前排；正在淡出的項目留在原位
+    var next = null;
+    for (var i = rows.length - 1; i >= 0; i--) {
+      var li = rows[i].li;
+      var after = li.nextElementSibling;
+      while (after && after.inert) after = after.nextElementSibling;
+      if (li.parentNode !== list || after !== next) list.insertBefore(li, next);
+      next = li;
+    }
+    updateEmpty();
   }
 
   function add(text) {
@@ -151,7 +272,7 @@
       text: text
     });
     save();
-    render();
+    render(true);
   }
 
   function remove(id) {
@@ -161,10 +282,10 @@
       todos.splice(index, 1);
       save();
     }
-    render();
-    // 被按的按鈕已消失，把鍵盤焦點移到鄰近項目，沒有項目時回到輸入框
-    var buttons = list.querySelectorAll('button');
-    (buttons[Math.min(Math.max(index, 0), buttons.length - 1)] || input).focus();
+    render(true);
+    // 被按的按鈕已失效，把鍵盤焦點移到鄰近項目，沒有項目時回到輸入框
+    var neighbor = rows[Math.min(Math.max(index, 0), rows.length - 1)];
+    (neighbor ? neighbor.button : input).focus();
   }
 
   // 中文輸入法選字時的 Enter 不送出；keyCode 229 是為了 Safari
@@ -184,8 +305,10 @@
     input.focus();
   });
 
+  showToday();
+  setInterval(showToday, 30000); // 頁面開著跨過午夜時也會更新
   load();
-  render();
+  render(false);
 })();
 </script>
 </body>
