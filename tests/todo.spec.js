@@ -1,17 +1,5 @@
 const { test, expect } = require('@playwright/test');
-
-const STORAGE_KEY = 'ai-team-test:todos';
-
-const inputOf = (page) => page.getByRole('textbox', { name: '待辦事項' });
-const addButtonOf = (page) => page.getByRole('button', { name: '新增', exact: true });
-const itemsOf = (page) => page.getByRole('listitem');
-const textsOf = (page) => page.locator('li span');
-const emptyOf = (page) => page.getByText('目前沒有待辦事項');
-
-async function add(page, text) {
-  await inputOf(page).fill(text);
-  await addButtonOf(page).click();
-}
+const { STORAGE_KEY, inputOf, addButtonOf, itemsOf, textsOf, emptyOf, add } = require('./helpers');
 
 test.beforeEach(async ({ context, page, baseURL }) => {
   // 擋掉所有外部網路，測試結果不受外部服務影響
@@ -47,10 +35,14 @@ test('條件3：重新整理後項目仍在，順序不變', async ({ page }) =>
   await expect(textsOf(page)).toHaveText(['丙', '甲', '乙']);
 });
 
-test('條件4：每項都有「刪除」按鈕，只刪除該項，重新整理後不再出現', async ({ page }) => {
+test('條件4：每項都有名為「刪除：內容」的圖示按鈕，只刪除該項，重新整理後不再出現', async ({ page }) => {
   for (const text of ['甲', '乙', '丙']) await add(page, text);
   const buttons = itemsOf(page).getByRole('button');
-  await expect(buttons).toHaveText(['刪除', '刪除', '刪除']);
+  await expect(buttons).toHaveText(['', '', '']);
+  for (const [i, text] of ['甲', '乙', '丙'].entries()) {
+    await expect(buttons.nth(i)).toHaveAccessibleName(`刪除：${text}`);
+    await expect(buttons.nth(i).locator('svg')).toBeVisible();
+  }
   await page.getByRole('button', { name: '刪除：乙', exact: true }).click();
   await expect(textsOf(page)).toHaveText(['甲', '丙']);
   await page.reload();
